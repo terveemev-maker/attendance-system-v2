@@ -54,6 +54,8 @@ function CameraStation({ mode, modelsReady, userDescriptorsRef, registeredCount 
   const { setFaceVerifiedUser } = useAuth();
 
   const [stream, setStream] = useState<MediaStream | null>(null);
+  const [cameraId, setCameraId] = useState("");
+  const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
   const [isScanning, setIsScanning] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [recentResults, setRecentResults] = useState<ScanResult[]>([]);
@@ -165,12 +167,34 @@ function CameraStation({ mode, modelsReady, userDescriptorsRef, registeredCount 
       videoRef.current.srcObject = stream;
     }
   }, [stream]);
+  
+const loadCameras = useCallback(async () => {
 
+  const devices =
+    await navigator.mediaDevices.enumerateDevices();
+
+  const videoDevices = devices.filter(
+    (device) => device.kind === "videoinput"
+  );
+
+  setCameras(videoDevices);
+
+  if (videoDevices.length > 0) {
+    setCameraId(videoDevices[0].deviceId);
+  }
+}, []);
   const startCamera = useCallback(async () => {
     setCameraError(null);
     try {
       const mediaStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+        video: {
+  deviceId: cameraId
+    ? { exact: cameraId }
+    : undefined,
+
+  width: { ideal: 640 },
+  height: { ideal: 480 }
+},
       });
       setStream(mediaStream);
     } catch (err) {
@@ -184,9 +208,18 @@ function CameraStation({ mode, modelsReady, userDescriptorsRef, registeredCount 
 
   // Auto-start camera on mount
   useEffect(() => {
+  loadCameras();
+}, []);
+  useEffect(() => {
     startCamera();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+  if (cameraId) {
+    startCamera();
+  }
+}, [cameraId]);
 
   useEffect(() => {
     if (stream && modelsReady) {
@@ -257,6 +290,20 @@ function CameraStation({ mode, modelsReady, userDescriptorsRef, registeredCount 
 
         {/* Camera feed */}
         <div className="relative rounded-lg border bg-muted/50 overflow-hidden aspect-video flex items-center justify-center">
+        <select
+  value={cameraId}
+  onChange={(e) => setCameraId(e.target.value)}
+  className="mb-2 p-2 border rounded"
+>
+  {cameras.map((camera, index) => (
+    <option
+      key={camera.deviceId}
+      value={camera.deviceId}
+    >
+      {camera.label || `Camera ${index + 1}`}
+    </option>
+  ))}
+</select>
           <video
             ref={videoRef}
             autoPlay
